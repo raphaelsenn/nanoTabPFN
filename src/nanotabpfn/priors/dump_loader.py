@@ -1,17 +1,15 @@
-import random
-import time
+from collections.abc import Iterator
+from typing import TypedDict
 
 import h5py
-import numpy as np
-import schedulefree
 import torch
-from src.nanotabpfn.models.backbone import NanoTabPFNClassifier, NanoTabPFNModel
-from sklearn.datasets import *
-from sklearn.metrics import accuracy_score, balanced_accuracy_score, roc_auc_score
-from sklearn.model_selection import train_test_split
-from torch import nn
 from torch.utils.data import DataLoader
 
+
+class PriorBatch(TypedDict):
+    x: torch.Tensor
+    y: torch.Tensor
+    train_test_split_index: int
 
 
 class PriorDumpDataLoader(DataLoader):
@@ -23,39 +21,43 @@ class PriorDumpDataLoader(DataLoader):
         batch_size (int): Batch size.
         device (torch.device): Device to load tensors onto.
     """
+    def __init__(self, filename: str, num_steps: int, batch_size: int) -> None:
+        if num_steps < 0 or batch_size < 1:
+            raise ValueError("num_steps must be nonnegative and batch_size positive") 
 
-    def __init__(self, filename, num_steps, batch_size, device=None):
         self.filename = filename
         self.num_steps = num_steps
         self.batch_size = batch_size
-        self.device = device
-        self.pointer = 0
-        if device is None:
-            device = get_default_device()
-        with h5py.File(self.filename, "r") as f:
-            self.max_num_classes = f["max_num_classes"][0]
+        self._position = 0
 
-    def __iter__(self):
-        with h5py.File(self.filename, "r") as f:
+        # NOTE: dump.keys() look like:
+        # ['X', 'max_num_classes', 'num_datapoints', 'num_features', 'original_batch_size', 'problem_type', 'single_eval_pos', 'y']
+        with h5py.File(self.filename, "r") as dump:
+            self.num_tables = int(dump["X"].shape[0])
+            self.max_num_classes = int(dump["max_num_classes"][0])
+
+        if self.num_tables == 0:
+            raise ValueError("The prior dump contains no tables")
+
+    def __iter__(self) -> Iterator[PriorBatch]:
+        with h5py.File(self.filename, "r") as dump:
             for _ in range(self.num_steps):
-                end = self.pointer + self.batch_size
-                num_features = f["num_features"][self.pointer : end].max()
-                num_datapoints_batch = f["num_datapoints"][self.pointer:end]
-                max_seq_in_batch = int(num_datapoints_batch.max())
-                x = torch.from_numpy(f["X"][self.pointer:end, :max_seq_in_batch, :num_features])
-                y = torch.from_numpy(f["y"][self.pointer:end, :max_seq_in_batch])
-                train_test_split_index = f["single_eval_pos"][self.pointer : end]
+                end = min(self._position + self.batch_size, self.num_tables)
+                rows = slice(self._position, end)
+                self._position = end % self.num_tables
 
-                self.pointer += self.batch_size
-                if self.pointer >= f["X"].shape[0]:
-                    print("""Finished iteration over all stored datasets! """)
-                    self.pointer = 0
+                num_features = int(dump["num_features"][rows].max())
+                num_datapoints = int(dump["num_datapoints"][rows].max())
+                split_indices = dump["single_eval_pos"][rows].reshape(-1)
+                split_index = int(split_indices[0])
 
-                yield dict(
-                    x=x.to(self.device),
-                    y=y.to(self.device),
-                    train_test_split_index=train_test_split_index[0].item(),
+                batch = PriorBatch(
+                    x=torch.from_numpy(dump["X"][rows, :num_datapoints, :num_features]),
+                    y=torch.from_numpy(dump["y"][rows, :num_datapoints]),
+                    train_test_split_index=split_index,
                 )
 
-    def __len__(self):
+                yield batch
+
+    def __len__(self) -> int:
         return self.num_steps

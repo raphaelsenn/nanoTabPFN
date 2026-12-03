@@ -1,2 +1,2 @@
-# Ignore jupyter notebooks in listed languages
+# ignore jupyter notebooks in listed languages
 *.ipynb linguist-vendored
