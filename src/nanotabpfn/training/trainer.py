@@ -118,14 +118,14 @@ class NanoTabPFNTrainer:
         scores = {dataset: {"roc_auc": 0, "acc": 0, "balanced_acc": 0}
                   for dataset in datasets
         }
-        for dataset, X_train, X_test, y_train, y_test in datasets.items():
+        for dataset, (X_train, X_test, y_train, y_test) in datasets.items():
             classifier.fit(X_train, y_train)
             probs = classifier.predict_proba(X_test)
             pred = probs.argmax(axis=-1)
-
-            scores[dataset]["roc_auc"] += float(roc_auc_score(y_test, probs, multi_class="ovr"))
+            print(y_test.shape, pred.shape, probs.shape) 
+            # scores[dataset]["roc_auc"] += float(roc_auc_score(y_test, probs, multi_class="ovr"))
             scores[dataset]["acc"] += float(accuracy_score(y_test, pred))
-            scores[dataset]["balanced_acc"] += float(balanced_accuracy_score(y_test, pred))
+            # scores[dataset]["balanced_acc"] += float(balanced_accuracy_score(y_test, pred))
 
         return scores
 
