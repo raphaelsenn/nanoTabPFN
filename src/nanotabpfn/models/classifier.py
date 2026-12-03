@@ -75,7 +75,7 @@ class Decoder(nn.Module):
         Returns:
             (torch.Tensor) a tensor of shape (batch_size, num_rows, num_outputs)
         """
-        return self.linear_2(F.gelu(self.linear1(x)))
+        return self.linear_2(F.gelu(self.linear_1(x)))
 
 
 class NanoTabPFNModel(nn.Module):
