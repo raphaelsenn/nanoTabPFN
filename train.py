@@ -5,7 +5,7 @@ import h5py
 import numpy as np
 import schedulefree
 import torch
-from model import NanoTabPFNClassifier, NanoTabPFNModel
+from src.nanotabpfn.models.backbone import NanoTabPFNClassifier, NanoTabPFNModel
 from sklearn.datasets import *
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, roc_auc_score
 from sklearn.model_selection import train_test_split

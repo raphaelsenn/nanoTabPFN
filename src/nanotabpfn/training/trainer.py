@@ -6,13 +6,7 @@ import pandas as pd
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
-from torch.optim.lr_scheduler import LambdaLR
 
-from torchmetrics.text.perplexity import Perplexity
-
-from neuralmt.bpe.bpe import BPETokenizer
-from neuralmt.training.utils import create_pad_mask, create_causal_mask
-from neuralmt.evaluation.evaluate import validate
 
 
 class NanoTabPFNTrainer:
@@ -126,9 +120,7 @@ class NanoTabPFNTrainer:
                 report = (
                     f"Epoch: {epoch} / {self.n_epochs} | "
                     f"Train Loss: {train_loss:.4f} | "
-                    f"Train Perplexity: {train_perplexity:.4f} | "
                     f"Val Loss: {val_loss:.4f} | "
-                    f"Val Perplexity: {val_perplexity:.4f} | "
                     f"Time: {duration:.2f}s"
                 )
                 print(report)
