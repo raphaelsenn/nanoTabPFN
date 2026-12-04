@@ -70,3 +70,8 @@ if __name__ == "__main__":
         x, y = batch["x"], batch["y"]
         print(x.shape, y.shape)
         break
+    B, R, C, E = (64, 150, 100, 10)
+    x = torch.randn(B, R, C, E)
+    print(x.shape)
+    out = x[:, 100:, -1, :]
+    print(out.shape)

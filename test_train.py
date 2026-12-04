@@ -17,7 +17,7 @@ if __name__ == "__main__":
     )
     datasets = {"breast_cancer": (train_test_split(*load_breast_cancer(return_X_y=True), test_size=0.5, random_state=0))} 
     prior = PriorDumpDataLoader("300k_150x5_2.h5", num_steps=2500, batch_size=32)
-    trainer = NanoTabPFNTrainer(model, 1, 1e-4, 1.0, "cpu")
+    trainer = NanoTabPFNTrainer(model, 1, 4e-3, 1.0, "cpu")
     trainer.train(prior, datasets)
-    # scores = trainer.evaluate(datasets)
-    # print(scores)
+    scores = trainer.evaluate(datasets)
+    print(scores)

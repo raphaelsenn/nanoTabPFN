@@ -55,21 +55,19 @@ class NanoTabPFNTrainer:
 
         for batch in prior:
             # Train and test split index 
-            split_index = batch["train_test_split_index"]           # int
+            split_index = batch["train_test_split_index"]
 
-            # Create input data consisting of D_train and x_test 
-            data = (
-                batch["x"].to(self.device),                         # [batch_size, num_rows, num_features],
-                batch["y"][:, :split_index].to(self.device)         # [batch_size, num_train_rows]
-            )
+            # Create input data
+            x = batch["x"].to(self.device)                         # [B, R, C - 1]
+            y = batch["y"][:, :split_index].to(self.device)        # [B, R_train]
             
             # Target data y_test
-            targets = batch["y"][:, split_index:].to(self.device)   # [batch_size, num_test_rows]
+            targets = batch["y"][:, split_index:].to(self.device)   # [B, R_test]
             targets = targets.to(torch.long)
-            targets = targets.view(-1)                              # [batch_size * num_test_rows]
+            targets = targets.view(-1)                              # [B * R_test]
 
-            logits = self.model(data, split_index)                  # [batch_size, num_test_rows, num_classes]
-            logits = logits.view(-1, logits.shape[-1])              # [batch_size * num_test_rows, num_classes]
+            logits = self.model(x, y, split_index)                  # [B, R_test, num_classes] 
+            logits = logits.view(-1, logits.shape[-1])              # [B * R_test, num_classes]
 
             loss = self.criterion(logits, targets)
             
@@ -122,10 +120,17 @@ class NanoTabPFNTrainer:
             classifier.fit(X_train, y_train)
             probs = classifier.predict_proba(X_test)
             pred = probs.argmax(axis=-1)
-            print(y_test.shape, pred.shape, probs.shape) 
-            # scores[dataset]["roc_auc"] += float(roc_auc_score(y_test, probs, multi_class="ovr"))
+
+            # NOTE: For binary datasets with two classes, probs has shape (n, 2), 
+            # but sklearn wants only the positive-class column
+            if probs.shape[1] == 2:
+                roc = roc_auc_score(y_test, probs[:, 1])
+            else:
+                roc = roc_auc_score(y_test, probs, multi_class="ovr", labels=np.arange(probs.shape[1]))
+
+            scores[dataset]["roc_auc"] += float(roc) 
             scores[dataset]["acc"] += float(accuracy_score(y_test, pred))
-            # scores[dataset]["balanced_acc"] += float(balanced_accuracy_score(y_test, pred))
+            scores[dataset]["balanced_acc"] += float(balanced_accuracy_score(y_test, pred))
 
         return scores
 

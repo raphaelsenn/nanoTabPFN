@@ -52,14 +52,14 @@ class TabularBiAttention(nn.Module):
         B, R, C, E = src.shape
         src = src.transpose(1, 2)                               # [B, C, R, E]
         src = src.reshape(B * C, R, E)                          # [B * C, R, E]
-        train = src[:, split_index:, :]                         # [B * C, R_train, E]
+        train = src[:, :split_index, :]                         # [B * C, R_train, E]
         # Should be the same as in:
         # https://github.com/automl/nanoTabPFN/blob/main/model.py
         #   1. Train data only attends to itself and not test data
         #   2. Test data attends only to train data
         # But its written simpler and more efficent
         out, _ = self.datapoint_attention(src, train, train)    # [B * C, R, E]
-        return out.transpose(1, 2).reshape(B, R, C, E)          # [B, R, C, E]
+        return out.reshape(B, C, R, E).transpose(1, 2)          # [B, R, C, E]
 
 
 class FeedForwardNetwork(nn.Module):

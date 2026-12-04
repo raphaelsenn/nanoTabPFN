@@ -6,7 +6,7 @@ import torch.nn.functional as F
 CLIP_MIN, CLIP_MAX = -100, 100
 
 # Epsilon to prevent division by zero when dividing by STD in Z-score normalization
-EPSILON = 1e-20
+EPSILON = 1e-8
 
 
 class FeatureEncoder(nn.Module):

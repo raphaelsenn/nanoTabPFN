@@ -39,7 +39,7 @@ class NanoTabPFNClassifier(ClassifierMixin, BaseEstimator):
         x = torch.from_numpy(x).unsqueeze(0).to(self.device).to(torch.float32)
         y = torch.from_numpy(self.y_train_).unsqueeze(0).to(self.device).to(torch.float32)
 
-        logits = self.model((x, y), self.split_index_).squeeze(0)
+        logits = self.model(x, y, self.split_index_).squeeze(0)
         logits = logits[:, :self.num_classes_]
 
         probs = F.softmax(logits, dim=-1)
