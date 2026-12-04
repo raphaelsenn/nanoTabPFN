@@ -227,3 +227,4 @@ __marimo__/
 *.pth
 *.h5
 .vscode
+*.csv

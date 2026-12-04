@@ -19,7 +19,6 @@ class PriorDumpDataLoader(DataLoader):
         filename (str): Path to the HDF5 file.
         num_steps (int): Number of batches per epoch.
         batch_size (int): Batch size.
-        device (torch.device): Device to load tensors onto.
     """
     def __init__(self, filename: str, num_steps: int, batch_size: int) -> None:
         if num_steps < 0 or batch_size < 1:
@@ -52,7 +51,7 @@ class PriorDumpDataLoader(DataLoader):
                 split_index = int(split_indices[0])
 
                 batch = PriorBatch(
-                    x=torch.from_numpy(dump["X"][rows, :num_datapoints, :num_features]),
+                    x=torch.from_numpy(dump["X"][rows, :num_datapoints, :num_features]).to(torch.float32),
                     y=torch.from_numpy(dump["y"][rows, :num_datapoints]),
                     train_test_split_index=split_index,
                 )

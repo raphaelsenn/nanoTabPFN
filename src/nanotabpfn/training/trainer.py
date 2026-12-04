@@ -14,6 +14,8 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
+import schedulefree
+
 from src.nanotabpfn.sklearn.classifier import NanoTabPFNClassifier
 
 
@@ -33,7 +35,7 @@ class NanoTabPFNTrainer:
         self.device = torch.device(device)
 
         self.model = model.to(self.device)
-        self.optimizer = torch.optim.AdamW(self.model.parameters(), learning_rate)
+        self.optimizer = schedulefree.AdamWScheduleFree(self.model.parameters(), learning_rate)
         self.criterion = nn.CrossEntropyLoss()
 
         self.n_epochs = n_epochs
@@ -44,11 +46,12 @@ class NanoTabPFNTrainer:
         
         self.total_train_time = 0.0
         self.best_val_score = float(0)
-        # self.stats_dict = {"train_loss": [], "val_loss": []}
+        self.stats_dict = {"train_loss": []}
         self.evaluation_history = []
 
     def train_one_epoch(self, prior: DataLoader) -> float:
         self.model.train()
+        self.optimizer.train()
 
         cum_loss = 0.0
         cum_tokens = 0
@@ -75,12 +78,10 @@ class NanoTabPFNTrainer:
             cum_tokens += tokens
             cum_loss += float(loss.item() * tokens)
 
-            print(loss.item(), logits.shape, targets.shape)
-
             # Backpropagation
             self.optimizer.zero_grad()
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.) 
+            torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.clip_grad_norm)
             self.optimizer.step()
 
         return cum_loss / cum_tokens
@@ -96,8 +97,7 @@ class NanoTabPFNTrainer:
             scores = self.evaluate(datasets)
             print(scores)
 
-            #self.stats_dict["train_loss"].append(train_loss)
-            #self.stats_dict["val_loss"].append(val_loss)
+            self.stats_dict["train_loss"].append(total_loss)
 
             if self.verbose is True:
                 report = (
@@ -108,7 +108,7 @@ class NanoTabPFNTrainer:
                 print(report)
             self._save_report()
 
-    def evaluate(self, datasets: Dict[str, Tuple[np.ndarray, ...]]) -> None:
+    def evaluate(self, datasets: Dict[str, Tuple[np.ndarray, ...]]) -> Dict[str, Dict[str, float]]:
         if datasets == None: 
             return {}
 
@@ -119,14 +119,14 @@ class NanoTabPFNTrainer:
         for dataset, (X_train, X_test, y_train, y_test) in datasets.items():
             classifier.fit(X_train, y_train)
             probs = classifier.predict_proba(X_test)
-            pred = probs.argmax(axis=-1)
+            pred = classifier.classes_[probs.argmax(axis=-1)]
 
             # NOTE: For binary datasets with two classes, probs has shape (n, 2), 
             # but sklearn wants only the positive-class column
             if probs.shape[1] == 2:
                 roc = roc_auc_score(y_test, probs[:, 1])
             else:
-                roc = roc_auc_score(y_test, probs, multi_class="ovr", labels=np.arange(probs.shape[1]))
+                roc = roc_auc_score(y_test, probs, multi_class="ovr", labels=classifier.classes_)
 
             scores[dataset]["roc_auc"] += float(roc) 
             scores[dataset]["acc"] += float(accuracy_score(y_test, pred))
