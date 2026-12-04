@@ -50,10 +50,10 @@ class NanoTabPFNModel(nn.Module):
         # Converts scalar values to embeddings, 
         # so [B, R, C - 1] -> [B, R, C - 1, E)
         x_src = self.feature_encoder(x_src, train_test_split_index) # [B, R, C - 1, E]
-        num_rows = x_src.shape[1]
 
         # Pad y_train up to y by using the mean, then converts scalar 
         # values to embeddings, so [B, R_train, 1] -> [B, R, 1, E]
+        num_rows = x_src.shape[1]
         y_src = self.target_encoder(y_src, num_rows)                # [B, R, 1, E]
         
         # Concatenate the feature embeddings with the target embeddings

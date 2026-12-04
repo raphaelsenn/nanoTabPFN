@@ -228,3 +228,5 @@ __marimo__/
 *.h5
 .vscode
 *.csv
+ckpt
+plots2.ipynb

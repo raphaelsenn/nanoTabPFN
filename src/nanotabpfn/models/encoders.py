@@ -53,7 +53,7 @@ class FeatureEncoder(nn.Module):
         std = torch.std(x[:, :train_test_split, :], dim=1, keepdim=True)    # [B, 1, C]
         
         # Z-score normalization 
-        x = ( x - mean) / (std + EPSILON)           # [B, R, C]
+        x = (x - mean) / (std + EPSILON)           # [B, R, C]
         x = torch.clip(x, CLIP_MIN, CLIP_MAX)       # [B, R, C]
         return x
 

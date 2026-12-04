@@ -1,5 +1,6 @@
 from typing import Dict, Tuple
 import time
+import os
 
 import numpy as np
 import pandas as pd
@@ -16,7 +17,9 @@ from torch.utils.data import DataLoader
 
 import schedulefree
 
-from src.nanotabpfn.sklearn.classifier import NanoTabPFNClassifier
+from src.nanotabpfn.evaluation.evaluator import NanoTabPFNEvaluator
+
+NAME_CHECKPOINTS_DIR = "ckpt"
 
 
 class NanoTabPFNTrainer:
@@ -27,6 +30,9 @@ class NanoTabPFNTrainer:
             learning_rate: float,
             clip_grad_norm: float,
             device: str = "cpu",
+            eval_every: int = 10,   # in gradient setps, not epochs
+            save_model: bool = True,
+            save_csv_report: bool = True,
             verbose: bool = True
     ) -> None:
         if device not in {"cpu", "cuda", "mps"}:
@@ -41,22 +47,30 @@ class NanoTabPFNTrainer:
         self.n_epochs = n_epochs
         self.learning_rate = learning_rate
         self.clip_grad_norm = clip_grad_norm
-        self.verbose = verbose
-        self.params = round(sum(p.numel() for p in model.parameters()) / 1_000_000, 1)
         
+        self.eval_every = eval_every 
+        self.params = round(sum(p.numel() for p in model.parameters()) / 1_000_000, 1)
+
+        self.evaluator = NanoTabPFNEvaluator(self.model, device)
         self.total_train_time = 0.0
         self.best_val_score = float(0)
         self.stats_dict = {"train_loss": []}
+        self.time_history = []
         self.evaluation_history = []
 
-    def train_one_epoch(self, prior: DataLoader) -> float:
+        self.save_model = save_model
+        self.save_csv_report = save_csv_report 
+        self.verbose = verbose
+
+    def train_one_epoch(self, prior: DataLoader, datasets=None, epoch: int = 0) -> float:
         self.model.train()
         self.optimizer.train()
 
         cum_loss = 0.0
         cum_tokens = 0
+        start_time = time.monotonic()
 
-        for batch in prior:
+        for step, batch in enumerate(prior):
             # Train and test split index 
             split_index = batch["train_test_split_index"]
 
@@ -84,60 +98,60 @@ class NanoTabPFNTrainer:
             torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.clip_grad_norm)
             self.optimizer.step()
 
+            if (step + 1) % self.eval_every == 0:
+                total_time = time.monotonic() - start_time
+                self.total_train_time += total_time
+
+                scores = self.evaluator.evaluate(datasets, self.total_train_time)
+                self.evaluation_history.append(scores)
+                self.time_history.append(total_time)
+                self._update(epoch, step + 1, cum_loss / cum_tokens)
+
+                start_time = time.monotonic()
+
         return cum_loss / cum_tokens
 
     def train(self, prior: DataLoader, datasets=None) -> None:
         for epoch in range(self.n_epochs):
-            start_time = time.monotonic()
-            total_loss = self.train_one_epoch(prior)
-            duration = time.monotonic() - start_time
-
-            self.total_train_time += duration
-
-            scores = self.evaluate(datasets)
-            print(scores)
-
+            total_loss = self.train_one_epoch(prior, datasets, epoch)
             self.stats_dict["train_loss"].append(total_loss)
 
-            if self.verbose is True:
-                report = (
-                    f"Epoch: {epoch} / {self.n_epochs} | "
-                    f"Train Loss: {total_loss:.4f} | "
-                    f"Time: {duration:.2f}s"
-                )
-                print(report)
+    def hist2df(self) -> pd.DataFrame:
+        df = pd.DataFrame([
+            {"dataset": dataset, **scores}
+            for results in self.evaluation_history
+            for dataset, scores in results.items()
+        ]) 
+        return df
+
+    def _update(self, epoch: int, step: int, train_loss: float) -> None:
+        last_scores = self.evaluation_history[-1]
+
+        rocs = [s["roc_auc"] for s in last_scores.values()]
+        mean_roc_auc = sum(rocs) / len(rocs) if rocs else 0.0
+
+        if mean_roc_auc > self.best_val_score:
+            self.best_val_score = mean_roc_auc
+            self._save()
+
+        if self.verbose:
+            print(f"epoch {epoch + 1}/{self.n_epochs} | step {step} | loss {train_loss:.4f} | "
+                  f"roc_auc {mean_roc_auc:.4f} (best {self.best_val_score:.4f}) | {self.total_train_time:.1f}s")
+
+    def _save(self) -> None:
+        os.makedirs(NAME_CHECKPOINTS_DIR, exist_ok=True)
+        if self.save_model: 
+            self._save_model()
+        if self.save_csv_report: 
             self._save_report()
 
-    def evaluate(self, datasets: Dict[str, Tuple[np.ndarray, ...]]) -> Dict[str, Dict[str, float]]:
-        if datasets == None: 
-            return {}
-
-        classifier = NanoTabPFNClassifier(self.model, self.device_str)
-        scores = {dataset: {"roc_auc": 0, "acc": 0, "balanced_acc": 0}
-                  for dataset in datasets
-        }
-        for dataset, (X_train, X_test, y_train, y_test) in datasets.items():
-            classifier.fit(X_train, y_train)
-            probs = classifier.predict_proba(X_test)
-            pred = classifier.classes_[probs.argmax(axis=-1)]
-
-            # NOTE: For binary datasets with two classes, probs has shape (n, 2), 
-            # but sklearn wants only the positive-class column
-            if probs.shape[1] == 2:
-                roc = roc_auc_score(y_test, probs[:, 1])
-            else:
-                roc = roc_auc_score(y_test, probs, multi_class="ovr", labels=classifier.classes_)
-
-            scores[dataset]["roc_auc"] += float(roc) 
-            scores[dataset]["acc"] += float(accuracy_score(y_test, pred))
-            scores[dataset]["balanced_acc"] += float(balanced_accuracy_score(y_test, pred))
-
-        return scores
-
     def _save_model(self) -> None:
-        save_name_model = f"nanotabpfn-{self.params}M-params.pt"
-        torch.save(self.model.state_dict(), save_name_model)
+        name = f"nanotabpfn-cls-{self.params}M.pt"
+        save_path = os.path.join(NAME_CHECKPOINTS_DIR, name) 
+        torch.save(self.model.state_dict(), save_path)
 
     def _save_report(self) -> None:
-        save_name_report = f"report-{self.params}M-params.csv"
-        pd.DataFrame.from_dict(self.stats_dict).to_csv(save_name_report, index=False)
+        name = f"nanotabpfn-cls-{self.params}M-report.csv"
+        save_path = os.path.join(NAME_CHECKPOINTS_DIR, name)
+        df = self.hist2df()
+        df.to_csv(save_path, index=False)

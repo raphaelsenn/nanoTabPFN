@@ -38,8 +38,8 @@ class NanoTabPFNClassifier(ClassifierMixin, BaseEstimator):
     def predict_proba(self, X_test: np.ndarray) -> np.ndarray:
         x = np.concatenate([self.X_train_, X_test], axis=0)
 
-        x = torch.from_numpy(x).unsqueeze(0).to(self.device).to(torch.float32)
-        y = torch.from_numpy(self.y_train_).unsqueeze(0).to(self.device).to(torch.float32)
+        x = torch.from_numpy(x).unsqueeze(0).to(torch.float32).to(self.device)
+        y = torch.from_numpy(self.y_train_).unsqueeze(0).to(torch.float32).to(self.device)
 
         logits = self.model(x, y, self.split_index_).squeeze(0)
         if self.num_classes_ > logits.shape[-1]:
