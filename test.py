@@ -33,6 +33,7 @@ class PriorDumpDataLoader(DataLoader):
         # NOTE: dump.keys() looks like:
         # <KeysViewHDF5 ['X', 'max_num_classes', 'num_datapoints', 'num_features', 'original_batch_size', 'problem_type', 'single_eval_pos', 'y']>
         with h5py.File(self.filename, "r") as dump:
+            print(dump["X"].shape)
             self.num_tables = int(dump["X"].shape[0])
             self.max_num_classes = int(dump["max_num_classes"][0])
 

@@ -1,5 +1,7 @@
 # nanoTabPFN
 
+![nanoTabPFNArchitecture](./assets/architecture.png)
+
 Train your own small TabPFN in less than 500 LOC and a few minutes.
 
 The purpose of this repository is to be a good starting point for students and researchers that are interested in learning about how TabPFN works under the hood.

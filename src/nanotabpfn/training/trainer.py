@@ -96,7 +96,7 @@ class NanoTabPFNTrainer:
             self.total_train_time += duration
 
             scores = self.evaluate(datasets)
-
+            print(scores)
 
             #self.stats_dict["train_loss"].append(train_loss)
             #self.stats_dict["val_loss"].append(val_loss)
